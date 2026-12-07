@@ -2,20 +2,35 @@
 
 ## What this is
 
-StarSentry raises hourly alerts for suspected fake-star bursts on GitHub using only events available at each tick. It looks at shared stargazers, the timing of stars and account histories. We compare it with a coordination rule adapted from CopyCatch and use later disappearance from GitHub as the evaluation outcome. The dashboard and cited evidence cards let an analyst review alerts afterwards.
+StarSentry raises hourly alerts for suspected fake-star bursts on GitHub using
+only events available at each tick. It looks at shared stargazers, the timing of
+stars and account histories. We compare it with a coordination rule adapted from
+CopyCatch and use later disappearance from GitHub as the evaluation outcome. The
+dashboard and cited evidence cards let an analyst review alerts afterwards.
+
+On held-out July repositories with at least 50 stars, StarSentry achieved
+**0.914 precision, 0.952 recall and 38 minutes median delay**. The rule achieved
+**0.899 precision, 0.928 recall and 39 minutes median delay**. Recall rose by
+2.4 percentage points (95% interval +1.5 to +3.9), and 93.3% of shared alerts
+came at the same hourly tick. The recall gain held in every robustness check and
+when the frozen July models and rules were applied to August 2024 (+2.9 points).
+The precision gain did not hold once the rule was retuned.
+
+**Columbia EECS E6893, Group 34** — Yicheng Liu, Weiyi Chen and ZiYan He.
 
 ## Repository layout
 
-| Folder | Contents |
-|---|---|
+| Folder        | Contents                                                                |
+|---------------|-------------------------------------------------------------------------|
 | `starsentry/` | Spark tables, graph search, hourly features, evidence retrieval and API |
-| `scripts/` | Command-line entry points for the pipeline and dashboard |
-| `tests/` | Tests for the detectors, streaming, API and evidence checks |
-| `dashboard/` | HTML, CSS and JavaScript served by the API |
+| `scripts/`    | Command-line entry points for the pipeline and dashboard                |
+| `tests/`      | Tests for the detectors, streaming, API and evidence checks             |
+| `dashboard/`  | HTML, CSS and JavaScript served by the API                              |
 
 ## Set up the environment
 
-Use Python 3.11 and JDK 17. Point `JAVA_HOME` at the JDK. Start in the repository root and replace the example data path with your local path.
+Use Python 3.11 and JDK 17. Point `JAVA_HOME` at the JDK. Start in the
+repository root and replace the example data path with your local path.
 
 **Windows PowerShell**
 
@@ -24,6 +39,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install anthropic==2.17.0 duckdb==2.0.1 fastapi==0.165.0 numba==0.68.1 numpy==2.2.6 orjson==3.13.0 pandas==2.3.3 pyarrow==26.0.1 pyspark==3.5.3 pytest==9.2.0 requests==2.34.2 scikit-learn==1.6.1 scipy==1.17.1 threadpoolctl==3.8.0 uvicorn==0.55.0
 $env:STARSENTRY_DATA = 'C:/data/starsentry_data'
+New-Item -ItemType Directory -Force -Path $env:STARSENTRY_DATA | Out-Null
 ```
 
 **macOS or Linux**
@@ -33,11 +49,14 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install anthropic==2.17.0 duckdb==2.0.1 fastapi==0.165.0 numba==0.68.1 numpy==2.2.6 orjson==3.13.0 pandas==2.3.3 pyarrow==26.0.1 pyspark==3.5.3 pytest==9.2.0 requests==2.34.2 scikit-learn==1.6.1 scipy==1.17.1 threadpoolctl==3.8.0 uvicorn==0.55.0
 export STARSENTRY_DATA="/path/to/starsentry_data"
+mkdir -p "$STARSENTRY_DATA"
 ```
 
-Keep data outside the repository. Create the directory named by `STARSENTRY_DATA` before running the pipeline. The dashboard reads the local `tables/` and `results/` directories produced by the scripts below. The repository includes no event files, trained models or precomputed results.
-
-For a fresh installation, follow [Reproduce July](#reproduce-july) before starting the dashboard. To inspect the pipeline without downloading data, run [the tests](#tests).
+The July data directory used about 4.8 GB, including roughly 0.75 GB of tables.
+Keep it outside the repository. The dashboard reads local `tables/` and
+`results/` directories under `STARSENTRY_DATA`. To generate them, follow
+[Reproduce July](#reproduce-july) before starting the dashboard.
+To check the code without downloading the full dataset, run [the tests](#tests).
 
 ## Start the dashboard
 
@@ -45,60 +64,79 @@ For a fresh installation, follow [Reproduce July](#reproduce-july) before starti
 python scripts/serve.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:8000). The page loads D3 from jsDelivr by default. Stop the server with Ctrl+C.
+Open [the local dashboard](http://127.0.0.1:8000). The page loads D3 from
+jsDelivr by default. Stop the server with Ctrl+C.
 
 ## Use the dashboard
 
-1. Click an hour in the July chart. Choose an entry under **Flagged repositories**, or search by owner or name. The alert list shows StarSentry alerts on the held-out half (EVAL). A training repository (TRAIN) shows the baseline rule on its page.
-2. Read the month-end risk score, warning signs and later GitHub status. The hourly detector cannot see that later information.
-3. Under **When the stars arrived**, compare the daily shares of stars with a normal repository. The comparison uses a similar description when available, then falls back to a similar star count.
-4. Under **Who gave the stars**, check account ages, coordinated activity and star timing. Compare forks and issue or pull-request activity with similar projects.
-5. Under **Where else these accounts gave stars**, inspect other repositories and the number of accounts shared with each.
-6. Under **What the evidence says**, point at a sentence to see its sources in **Evidence items**. Look for the number check below the card.
+1. Click an hour in the July chart. Choose an entry under
+   **Flagged repositories**, or search by owner or name. The alert list shows
+   StarSentry alerts on the held-out half (EVAL). A training repository (TRAIN)
+   shows the baseline rule on its page.
+2. Read the month-end risk score, warning signs and later GitHub status. These
+   reflect information from after the alert and support the review.
+3. Under **When the stars arrived**, compare the daily shares of stars with a
+   normal repository. The comparison uses a similar description when available,
+   then falls back to a similar star count.
+4. Under **Who gave the stars**, check account ages, coordinated activity and
+   star timing. Compare forks and issue or pull-request activity with similar
+   projects.
+5. Under **Where else these accounts gave stars**, inspect other repositories
+   and the number of accounts shared with each.
+6. Under **What the evidence says**, point at a sentence to see its sources in
+   **Evidence items**. Look for the number check below the card.
 
-Stored cards appear by default. For fresh cards, set `ANTHROPIC_API_KEY` in your environment and start the server with `python scripts/serve.py --cards claude-api`. Use `--model` to choose a lower-cost model. Never commit the key.
+Stored cards appear by default. For fresh cards, set `ANTHROPIC_API_KEY` in your
+environment and start the server with
+`python scripts/serve.py --cards claude-api`. Use `--model` to choose a
+lower-cost model. Never commit the key.
 
 ## Main scripts
 
-| Script in `scripts/` | Purpose |
-|---|---|
-| `ingest_gharchive.py` | Stream hourly events into compact Parquet files. |
-| `build_tables.py` | Build star, account activity and daily repository tables. |
-| `run_baseline.py` | Compare low-activity accounts with StarScout labels. |
-| `run_graph.py` | Find account pairs, form lockstep groups and score repositories. |
-| `check_takedown.py` | Check GitHub status for targeted comparison groups. |
-| `replay.py` | Replay stars in time order and record the first rule alert. |
-| `evaluate_online.py` | Measure replay coverage, delay and speed. |
-| `stream_structured.py` | Process each hour as a Spark streaming micro-batch. |
-| `check_stream_equivalence.py` | Compare streaming alerts with the replay at each tick. |
-| `build_features.py` | Estimate account ages and build month-end features. |
-| `sample_takedown.py` | Check uniformly sampled repositories within each stratum. |
-| `train_model.py` | Fit month-end models using campaign or disappearance labels. |
-| `evaluate_model.py` | Compare scores on the samples and save repository risk. |
-| `evaluate_online_takedown.py` | Evaluate alerts against disappearances in both time windows. |
-| `replay_snapshots.py` | Save hourly candidates and verify first rule alerts. |
-| `build_split.py` | Assign repositories to TRAIN or EVAL by group or owner. |
-| `train_teacher.py` | Fit a month-end teacher on observed TRAIN outcomes. |
-| `train_student.py` | Use TRAIN folds to select and fit the hourly detector. |
-| `evaluate_student.py` | Estimate held-out performance from sampled status checks. |
-| `check_full_eval.py` | Obtain missing GitHub outcomes for the full EVAL window. |
-| `evaluate_full.py` | Recompute metrics on every eligible EVAL repository. |
-| `compare_label_sources.py` | Compare ways to label unchecked TRAIN repositories. |
-| `rule_sensitivity.py` | Select rule thresholds on TRAIN and evaluate the grid on EVAL. |
-| `robustness_checks.py` | Vary teacher features and rule thresholds and compare alert times. |
-| `new_month_test.py` | Apply the frozen July models and rules to another month. |
-| `bench_scaling.py` | Time the lockstep edge search at a chosen core count. |
-| `ingest_text.py` | Extract and consolidate repository text for evidence cards. |
-| `build_cards.py` | Generate reviewed-set cards and check their citations. |
-| `evaluate_cards.py` | Audit grounding, detector removal and injection trials. |
-| `check_display_status.py` | Fill in GitHub status for dashboard alerts. |
-| `build_display_cards.py` | Precompute missing cards for flagged repositories. |
-| `check_card_coverage.py` | Count flagged repositories with a valid stored card. |
-| `serve.py` | Serve the API and dashboard together. |
+| Script in `scripts/`          | Purpose                                                            |
+|-------------------------------|--------------------------------------------------------------------|
+| `ingest_gharchive.py`         | Stream hourly events into compact Parquet files.                   |
+| `build_tables.py`             | Build star, account activity and daily repository tables.          |
+| `run_baseline.py`             | Compare low-activity accounts with StarScout labels.               |
+| `run_graph.py`                | Find account pairs, form lockstep groups and score repositories.   |
+| `check_takedown.py`           | Check GitHub status for targeted comparison groups.                |
+| `replay.py`                   | Replay stars in time order and record the first rule alert.        |
+| `evaluate_online.py`          | Measure replay coverage, delay and speed.                          |
+| `stream_structured.py`        | Process each hour as a Spark streaming micro-batch.                |
+| `check_stream_equivalence.py` | Compare streaming alerts with the replay at each tick.             |
+| `build_features.py`           | Estimate account ages and build month-end features.                |
+| `sample_takedown.py`          | Check uniformly sampled repositories within each stratum.          |
+| `train_model.py`              | Fit month-end models using campaign or disappearance labels.       |
+| `evaluate_model.py`           | Compare scores on the samples and save repository risk.            |
+| `evaluate_online_takedown.py` | Evaluate alerts against disappearances in both time windows.       |
+| `replay_snapshots.py`         | Save hourly candidates and verify first rule alerts.               |
+| `build_split.py`              | Assign repositories to TRAIN or EVAL by group or owner.            |
+| `train_teacher.py`            | Fit a month-end teacher on observed TRAIN outcomes.                |
+| `train_student.py`            | Use TRAIN folds to select and fit the hourly detector.             |
+| `evaluate_student.py`         | Estimate held-out performance from sampled status checks.          |
+| `check_full_eval.py`          | Obtain missing GitHub outcomes for the full EVAL window.           |
+| `evaluate_full.py`            | Recompute metrics on every eligible EVAL repository.               |
+| `compare_label_sources.py`    | Compare ways to label unchecked TRAIN repositories.                |
+| `rule_sensitivity.py`         | Select rule thresholds on TRAIN and evaluate the grid on EVAL.     |
+| `robustness_checks.py`        | Vary teacher features and rule thresholds and compare alert times. |
+| `new_month_test.py`           | Apply the frozen July models and rules to another month.           |
+| `bench_scaling.py`            | Time the lockstep edge search at a chosen core count.              |
+| `ingest_text.py`              | Extract and consolidate repository text for evidence cards.        |
+| `build_cards.py`              | Generate reviewed-set cards and check their citations.             |
+| `evaluate_cards.py`           | Audit grounding, detector removal and injection trials.            |
+| `check_display_status.py`     | Fill in GitHub status for dashboard alerts.                        |
+| `build_display_cards.py`      | Precompute missing cards for flagged repositories.                 |
+| `check_card_coverage.py`      | Count flagged repositories with a valid stored card.               |
+| `serve.py`                    | Serve the API and dashboard together.                              |
 
 ### Reproduce July
 
-Use Bash and a fresh external `STARSENTRY_DATA` directory with the StarScout package extracted to `labels/StarScout/data/`. Several scripts protect existing outputs. GitHub checks make live requests and outcomes can change. Windows streaming needs Hadoop winutils and hadoop.dll. Card generation uses a signed-in Claude CLI by default. Resume `check_full_eval.py` until all eligible repositories have an answer before running `evaluate_full.py`.
+Use Bash and a fresh external `STARSENTRY_DATA` directory with the StarScout
+package extracted to `labels/StarScout/data/`. Several scripts protect existing
+outputs. GitHub checks make live requests, so their outcomes reflect the date of
+the run. Windows streaming needs Hadoop winutils and hadoop.dll. Card generation
+uses a signed-in Claude CLI by default. Resume `check_full_eval.py` until all
+eligible repositories have an answer before running `evaluate_full.py`.
 
 ```bash
 python scripts/ingest_gharchive.py --start 2024-07-01 --end 2024-07-31 --out "$STARSENTRY_DATA/events" --workers 8 > "$STARSENTRY_DATA/ingest.log"
@@ -145,12 +183,34 @@ python scripts/check_card_coverage.py
 
 ### Evaluate August
 
-Keep the July directory intact and set `STARSENTRY_DATA` to a fresh directory for August. Run the ingestion command above with August 1–31, 2024, then run `python scripts/build_tables.py`. Follow the five commands in [new_month_test.py](scripts/new_month_test.py) in order, passing the July directory as `--train-data`. The status check makes live GitHub requests and can be resumed. The evaluation reads the July detector settings without tuning on August.
+After the July run, keep its data directory intact. In the same Bash session,
+point `STARSENTRY_DATA` at a new directory for August. The following commands
+read the July training data and settings and write outputs to the August directory.
+The status check makes live requests to GitHub and can resume after an interruption.
+
+```bash
+JULY_DATA="$STARSENTRY_DATA"
+export STARSENTRY_DATA="${JULY_DATA%/}_2024_08"
+mkdir -p "$STARSENTRY_DATA"
+python scripts/ingest_gharchive.py --start 2024-08-01 --end 2024-08-31 --out "$STARSENTRY_DATA/events" --workers 8
+python scripts/build_tables.py --start 2024-08-01 --end 2024-08-31
+python scripts/new_month_test.py ages --train-data "$JULY_DATA"
+python scripts/new_month_test.py replay --start 2024-08-08 --end 2024-08-31
+python scripts/new_month_test.py population --month-start 2024-08-01 --replay-start 2024-08-08
+python scripts/new_month_test.py check --min-stars 50 --threads 4
+python scripts/new_month_test.py evaluate --train-data "$JULY_DATA" --threads 5
+```
+
+The evaluation writes `results/new_month_test.json` under the August directory.
+Set `STARSENTRY_DATA` back to `"$JULY_DATA"` before opening the July dashboard.
 
 ## Tests
 
-Run `python -m pytest tests` from the repository root.
+Run `python -m pytest tests` from the repository root. The suite has 25 tests.
+The test environment used Windows, Python 3.11, JDK 17 and Spark 3.5.3.
 
 ## Data sources
 
-[GH Archive](https://www.gharchive.org/) provides hourly public GitHub events. The [StarScout replication package](https://zenodo.org/records/17009694) supplies campaign labels and account profiles (CC BY 4.0).
+[GH Archive](https://www.gharchive.org/) provides hourly public GitHub events.
+The [StarScout replication package](https://zenodo.org/records/17009694)
+supplies campaign labels and account profiles (CC BY 4.0).
