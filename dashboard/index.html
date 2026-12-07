@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StarSentry</title>
+  <link rel="stylesheet" href="styles.css?v=1202h">
+</head>
+<body>
+  <header class="top">
+    <a class="wordmark" href="#/">StarSentry</a>
+    <div class="search" role="combobox" aria-haspopup="listbox" aria-owns="results" aria-expanded="false">
+      <label for="q">Search for a repository</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Type a name or owner"
+             aria-autocomplete="list" aria-controls="results">
+      <ul id="results" role="listbox" hidden></ul>
+    </div>
+  </header>
+
+  <section class="sheet month" aria-labelledby="month-title">
+    <p class="lede" id="month-title">Loading the month.</p>
+    <figure class="chart">
+      <figcaption>Each bar is one hour of July 2024 and shows how many repositories were flagged in it. Click a bar to see which ones.</figcaption>
+      <div class="plot" id="month-chart" tabindex="0" role="img" aria-label="Repositories flagged per hour"></div>
+      <details class="table-view">
+        <summary>Show as table</summary>
+        <div id="month-table"></div>
+      </details>
+    </figure>
+  </section>
+
+  <div class="columns">
+    <main class="sheet main" id="main" aria-live="polite"></main>
+    <aside class="sheet log" aria-labelledby="log-title">
+      <h2 id="log-title">Flagged repositories</h2>
+      <p class="note" id="log-scope"></p>
+      <ol id="log"></ol>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    StarSentry, EECS E6893 Group 34. Data: public GitHub events from July 2024 (GH Archive).
+  </footer>
+
+  <div id="tooltip" role="tooltip" hidden></div>
+
+  <script>
+    /* D3 from dashboard/vendor/d3.v7.min.js if that file exists, otherwise from the jsDelivr CDN.
+       app.js defines startStarSentry(); it is called once both scripts have loaded. */
+    (function () {
+      function load(src, ok, fail) {
+        var s = document.createElement("script");
+        s.src = src; s.onload = ok; s.onerror = fail;
+        document.head.appendChild(s);
+      }
+      function failed(what) {
+        document.getElementById("month-title").textContent = what;
+      }
+      function app() {
+        load("app.js?v=1202h", function () { window.startStarSentry(); }, function () { failed("app.js could not be loaded."); });
+      }
+      load("vendor/d3.v7.min.js", app, function () {
+        load("https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js", app, function () {
+          failed("D3 could not be loaded. Put d3.v7.min.js in dashboard/vendor/ or connect to the internet.");
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
