@@ -75,15 +75,19 @@ jsDelivr by default. Stop the server with Ctrl+C.
    shows the baseline rule on its page.
 2. Read the month-end risk score, warning signs and later GitHub status. These
    reflect information from after the alert and support the review.
-3. Under **When the stars arrived**, compare the daily shares of stars with a
-   normal repository. The comparison uses a similar description when available,
-   then falls back to a similar star count.
-4. Under **Who gave the stars**, check account ages, coordinated activity and
-   star timing. Compare forks and issue or pull-request activity with similar
-   projects.
-5. Under **Where else these accounts gave stars**, inspect other repositories
+3. Under **When the stars arrived**, switch between the busiest 24 hours and
+   the whole month. The cards below the chart show the busiest day's share of
+   stars and the typical time between stars when available.
+4. **Compared with a normal repository** shows daily shares for both projects
+   when a comparison is available. The match uses a similar description when
+   possible, then a similar star count.
+5. **What came with the stars** compares forks, issues and pull requests with
+   typical activity for a project of this size. When no comparison counts are
+   available, a sentence gives the activity totals.
+6. Under **Who gave the stars**, check coordinated activity and account ages.
+7. Under **Where else these accounts gave stars**, inspect other repositories
    and the number of accounts shared with each.
-6. Under **What the evidence says**, point at a sentence to see its sources in
+8. Under **What the evidence says**, point at a sentence to see its sources in
    **Evidence items**. Look for the number check below the card.
 
 Stored cards appear by default. For fresh cards, set `ANTHROPIC_API_KEY` in your
