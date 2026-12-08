@@ -263,7 +263,7 @@
     const alert = shownAlert(summary), alertTs = alert ? new Date(alert.alert_time).getTime() / 1000 : null;
     const b = bins(data, view, alertTs);
     const width = Math.max(320, plot.clientWidth), height = 230, m = { top: 22, right: 10, bottom: 26, left: 34 };
-    const inner = width - m.left - m.right, slot = inner / b.n, bar = Math.max(1, Math.min(24, slot - 2));
+    const inner = width - m.left - m.right, slot = inner / b.n;
     const total = b.locked.map((v, i) => v + b.other[i]);
     const x = d3.scaleUtc().domain([b.lo * 1000, b.hi * 1000]).range([m.left, width - m.right]);
     const y = d3.scaleLinear().domain([0, Math.max(1, d3.max(total))]).nice(4).range([height - m.bottom, m.top]);
@@ -276,15 +276,33 @@
     const oneDay = b.hi - b.lo <= 86400 && new Date(b.lo * 1000).getUTCDate() === new Date((b.hi - 1) * 1000).getUTCDate();
     const xfmt = b.step === 86400 ? d3.utcFormat("%b %-d") : b.step < 60 ? d3.utcFormat("%H:%M:%S")
       : oneDay ? d3.utcFormat("%H:%M") : d3.utcFormat("%b %-d %H:%M");
-    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${height - m.bottom})`)
-      .call(d3.axisBottom(x).ticks(Math.max(2, Math.min(8, Math.floor(inner / (oneDay || b.step === 86400 ? 70 : 110))))).tickFormat(xfmt).tickSizeOuter(0));
+    const edge = (i) => (b.lo + i * b.step) * 1000;
+    const axis = d3.axisBottom(x).offset(0).tickFormat(xfmt).tickSizeOuter(0);
+    if (b.n <= 12) axis.tickValues(d3.range(b.n + 1).map(edge));
+    else axis.ticks(Math.max(2, Math.min(8, Math.floor(inner / (oneDay || b.step === 86400 ? 70 : 110)))));
+    const timeAxis = svg.append("g").attr("class", "axis").attr("transform", `translate(0,${height - m.bottom})`).call(axis);
+
+    // Keep edge labels inside the SVG. Stagger crowded labels without moving their ticks.
+    const rowEnds = [];
+    timeAxis.selectAll(".tick text").each(function (t) {
+      const w = this.getComputedTextLength(), left = Math.max(1, Math.min(x(t) - w / 2, width - w - 1));
+      let row = 0;
+      while (row < rowEnds.length && rowEnds[row] + 4 > left) row++;
+      rowEnds[row] = left + w;
+      d3.select(this).attr("x", left + w / 2 - x(t)).attr("y", 9 + row * 15);
+    });
+    if (rowEnds.length > 1) {
+      const h = height + (rowEnds.length - 1) * 15;
+      svg.attr("viewBox", `0 0 ${width} ${h}`).attr("height", h);
+    }
 
     // a column: lockstep stars at the baseline, the others above a 2px gap, rounded at the top
     const top = (x0, y0, w, h) => { const r = Math.min(4, h, w / 2); return `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + w - r}Q${x0 + w},${y0} ${x0 + w},${y0 + r}V${y0 + h}Z`; };
     const cols = svg.append("g");
     for (let i = 0; i < b.n; i++) {
       if (!total[i]) continue;
-      const x0 = m.left + i * slot + (slot - bar) / 2, g = cols.append("g").attr("class", "col").attr("data-i", i);
+      const x0 = x(edge(i)), bar = Math.max(1, x(edge(i + 1)) - x0 - 2);
+      const g = cols.append("g").attr("class", "col").attr("data-i", i);
       const yl = y(b.locked[i]), yt = y(total[i]), base = y(0);
       if (b.locked[i]) {
         const h = base - yl;
@@ -319,6 +337,7 @@
     cursorKeys(plot, b.n, move);
     plot.setAttribute("aria-label", `Stars per ${STEP_NAME[b.step]}: ${d3.sum(total)} stars shown, ${d3.sum(b.locked)} from accounts acting together`);
     caption.textContent = `Stars per ${STEP_NAME[b.step]}, UTC` + (oneDay && b.step !== 86400 ? d3.utcFormat(", on %b %-d.")(new Date(b.lo * 1000)) : ".")
+      + (b.step < 86400 ? ` Each bar covers the ${STEP_NAME[b.step]} that ${b.step === 60 || b.step === 3600 ? "starts" : "start"} at its left edge.` : "")
       + (view === "burst" && d3.sum(total) < data.ts.length
         ? ` This view holds ${F.int(d3.sum(total))} of the ${F.int(data.ts.length)} stars: the busiest 24 hours.` : "")
       + (alertTs && (alertTs < b.lo || alertTs > b.hi) ? ` The alert was raised at ${F.when(new Date(alertTs * 1000))}, outside this view.` : "");
@@ -416,7 +435,7 @@
         el("ul", { class: "flags" }, status))));
   }
 
-  function timelineBlock(s, data) {
+  function timelineBlock(s, data, timing) {
     const plot = el("div", { class: "plot", tabindex: "0", role: "img" }), tableBox = el("div"), caption = el("p", { class: "small" });
     state.view = state.view || (s.span_hours <= 72 ? "burst" : "month");
     const buttons = [["burst", "Busiest 24 hours"], ["month", "Whole month"]].map(([v, text]) =>
@@ -433,8 +452,11 @@
         shownAlert(s) ? el("span", null, el("i", { class: "line" }), "Alert raised") : null),
         el("div", { class: "segmented", role: "group", "aria-label": "Time range" }, buttons)),
       plot, caption, el("details", { class: "table-view" }, el("summary", null, "Show as table"), tableBox));
+    if (timing.length) block.append(el("div", { class: "findings" }, timing));
     const versus = compareBlock(s, data);
     block.append(versus);
+    // Append once the comparison has rendered, returned empty or failed.
+    versus.ready.then(() => block.append(activityBlock(s)));
     block.redraw = () => { drawTimeline(plot, tableBox, caption, data, s, state.view); versus.redraw(); };
     return block;
   }
@@ -445,13 +467,13 @@
     const box = el("div", { class: "compare" }), plot = el("div", { class: "plot", role: "img" });
     let got = null;
     box.redraw = () => { if (got) drawCompare(plot, data.ts, got.ts, s.repo, got.other); };
-    api(repoPath(s.repo) + "/compare").then((g) => {
+    box.ready = api(repoPath(s.repo) + "/compare").then((g) => {
       if (state.repo !== s.repo || !g.other || !g.ts.length || !data.ts.length) return;
       got = g;
       const peak = (ts) => { const days = new Map(); ts.forEach((t) => days.set(Math.floor(t / 86400), (days.get(Math.floor(t / 86400)) || 0) + 1)); return Math.max(...days.values()) / ts.length; };
       const why = g.basis === "description" ? "a normal repository with a similar description" : "a normal repository with a similar number of stars";
       box.append(
-        el("h3", null, "Next to a normal repository"),
+        el("h3", null, "Compared with a normal repository"),
         el("p", { class: "note" }, "For comparison: ", el("a", { href: "#/" + g.other }, g.other), `, ${why} (${count(g.n_stars, "star", "stars")} in July). ` +
           "Each bar is the share of a repository's July stars that arrived on that day, so the two can be compared whatever their size."),
         el("div", { class: "legend" },
@@ -492,7 +514,7 @@
     plot.setAttribute("aria-label", `Share of July stars per day, ${name} next to ${otherName}`);
   }
 
-  // Who gave the stars: one card per finding. Each card is a big number, a plain sentence that
+  // Timing and account characteristics: one card per finding. Each card is a big number, a plain sentence that
   // finishes it, and the same number for a normal repository. HIDDEN_MEASURES are not shown.
   const MEASURE_TEXT = {
     p_max_1d: "of its stars arrived on a single day",
@@ -509,19 +531,27 @@
       unusual ? el("span", { class: "tag" }, "Far above normal") : null);
   }
 
-  function measuresBlock(s) {
-    const f = s.facts;
-    const cards = s.measures.filter((mm) => !HIDDEN_MEASURES.has(mm.key) && mm.value !== null).map((mm) =>
-      findingCard(pct(mm.value), MEASURE_TEXT[mm.key] || mm.label,
+  function findingCards(s) {
+    const f = s.facts, timing = [], accounts = [];
+    for (const mm of s.measures) {
+      if (HIDDEN_MEASURES.has(mm.key) || mm.value === null) continue;
+      const group = mm.key === "p_max_1d" ? timing : accounts;
+      group.push(findingCard(pct(mm.value), MEASURE_TEXT[mm.key] || mm.label,
         mm.typical === null ? null : `Normal repository: ${pct(mm.typical)}`,
         mm.typical !== null && mm.value - mm.typical >= 0.25));
-    if (f.median_gap_seconds !== null) cards.push(findingCard(f.median_gap_seconds < 1 ? "Under 1 second" : gap(f.median_gap_seconds), "between one star and the next, typically"));
-    if (f.median_account_age_days !== null) cards.push(findingCard(age(f.median_account_age_days), "is the typical age of an account when it starred this repository"));
+    }
+    if (f.median_gap_seconds !== null) timing.push(findingCard(f.median_gap_seconds < 1 ? "Under 1 second" : gap(f.median_gap_seconds), "between one star and the next, typically"));
+    if (f.median_account_age_days !== null) accounts.push(findingCard(age(f.median_account_age_days), "is the typical age of an account when it starred this repository"));
+    return { timing, accounts };
+  }
+
+  function measuresBlock(accounts) {
     return el("div", null,
       el("h2", null, "Who gave the stars"),
-      el("p", { class: "note" }, "What the accounts that starred this repository look like, next to a normal repository (risk score 0.1 or lower)."),
-      el("div", { class: "findings" }, cards),
-      activityBlock(s));
+      el("p", { class: "note" }, accounts.length
+        ? "What the accounts that starred this repository look like. Where a normal repository's figure is known, the card shows it (risk score 0.1 or lower)."
+        : "No account measurements for this repository."),
+      accounts.length ? el("div", { class: "findings" }, accounts) : null);
   }
 
   // Forks and issue or pull-request events next to what a normal repository with the same number
@@ -666,7 +696,8 @@
     const slots = [waiting("When the stars arrived", "Loading the stars."),
                    waiting("Where else these accounts gave stars", "Looking for accounts in common."),
                    waiting("What the evidence says", "Collecting the evidence.")];
-    main.replaceChildren(header(s), slots[0], measuresBlock(s), slots[1], slots[2]);
+    const { timing, accounts } = findingCards(s);
+    main.replaceChildren(header(s), slots[0], measuresBlock(accounts), slots[1], slots[2]);
     main.style.opacity = 1;
     document.title = repo + " – StarSentry";
     window.scrollTo({ top: $(".columns").offsetTop - 8 });
@@ -678,7 +709,7 @@
       slot.replaceWith(...blocks);
       blocks.forEach((b) => { if (b.redraw) { b.redraw(); redraws.push(b.redraw); } });
     }).catch((err) => { slot.lastChild.textContent = "This part could not be loaded: " + err.message + "."; });
-    fill(slots[0], "/timeline", (data) => timelineBlock(s, data));
+    fill(slots[0], "/timeline", (data) => timelineBlock(s, data, timing));
     fill(slots[1], "/graph", (g) => graphBlock(s, g));
     fill(slots[2], "/evidence", (ev) => evidenceBlocks(s, ev));
   }
