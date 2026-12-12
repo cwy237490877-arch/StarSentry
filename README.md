@@ -27,7 +27,62 @@ The precision gain did not hold once the rule was retuned.
 | `tests/`      | Tests for the detectors, streaming, API and evidence checks             |
 | `dashboard/`  | HTML, CSS and JavaScript served by the API                              |
 
-## Set up the environment
+## Run the dashboard with the published data
+
+Download [july-dashboard.zip (488 MB)](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/july-dashboard.zip)
+and extract it into a folder outside the repository. This one ZIP includes the
+July tables, saved evidence cards and results used by the dashboard. It runs
+with Python 3.11 and an internet connection for D3.
+
+From the repository root, install the dashboard dependencies in a Python 3.11
+environment and point `STARSENTRY_DATA` at the extracted `starsentry_data`
+folder containing `tables/` and `results/`.
+
+```bash
+python -m pip install duckdb==2.0.1 fastapi==0.165.0 numpy==2.2.6 pandas==2.3.3 pyarrow==26.0.1 scikit-learn==1.6.1 uvicorn==0.55.0
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:STARSENTRY_DATA = 'C:/data/starsentry_data'
+python scripts/serve.py
+```
+
+**macOS or Linux**
+
+```bash
+export STARSENTRY_DATA="/path/to/starsentry_data"
+python scripts/serve.py
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in a browser. The local
+server supplies the data to the HTML page. Stop it with Ctrl+C.
+
+## July and August data
+
+The [July and August 2024 release](https://github.com/cwy5890/StarSentry/releases/tag/data-2024-jul-aug)
+contains seven independent ZIPs (8.58 GB total) and
+[SHA-256 checksums](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/SHA256SUMS.txt).
+Extract the ZIPs you need into the same parent directory, merging folders.
+All seven together use about 8.9 GB after extraction.
+
+| Download | Contents |
+|---|---|
+| [July dashboard](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/july-dashboard.zip) | Dashboard tables, evidence cards and July results |
+| [July analysis](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/july-analysis.zip) | Remaining July tables, StarScout labels, hourly text and logs |
+| July events [1–15](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/july-events-01-15.zip) · [16–31](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/july-events-16-31.zip) | 744 hourly GH Archive event tables in Parquet |
+| [August analysis](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/august-analysis.zip) | August tables, status checks, results and logs |
+| August events [1–15](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/august-events-01-15.zip) · [16–31](https://github.com/cwy5890/StarSentry/releases/download/data-2024-jul-aug/august-events-16-31.zip) | 744 hourly GH Archive event tables in Parquet |
+
+July files extract under `starsentry_data/` and August files under
+`starsentry_data_2024_08/`. The dashboard displays July. The August evaluation
+is in `starsentry_data_2024_08/results/new_month_test.json`. Each event table
+contains the seven fields retained by the ingestion script. In the public copy,
+251 consolidated July text fields and 252 hourly text fields containing possible
+credentials are redacted. Event counts, labels and saved model scores are preserved.
+
+## Set up the full pipeline
 
 Use Python 3.11 and JDK 17. Point `JAVA_HOME` at the JDK. Start in the
 repository root and replace the example data path with your local path.
@@ -52,20 +107,9 @@ export STARSENTRY_DATA="/path/to/starsentry_data"
 mkdir -p "$STARSENTRY_DATA"
 ```
 
-The July data directory used about 4.8 GB, including roughly 0.75 GB of tables.
-Keep it outside the repository. The dashboard reads local `tables/` and
-`results/` directories under `STARSENTRY_DATA`. To generate them, follow
-[Reproduce July](#reproduce-july) before starting the dashboard.
+Use fresh output directories for [Reproduce July](#reproduce-july) and
+[Evaluate August](#evaluate-august). Several scripts refuse to replace saved results.
 To check the code without downloading the full dataset, run [the tests](#tests).
-
-## Start the dashboard
-
-```bash
-python scripts/serve.py
-```
-
-Open [the local dashboard](http://127.0.0.1:8000). The page loads D3 from
-jsDelivr by default. Stop the server with Ctrl+C.
 
 ## Use the dashboard
 
